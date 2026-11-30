@@ -1,4 +1,4 @@
-# gamescope 3.16.29 with the nested-pointer backport
+# gamescope 3.16.29 with the nested-pointer backport and `--wayland-display`
 
 The base image ships `gamescope-3.16.29-1.sh3.fc44` from Steam Headless'
 package set. Nested gamescope (gamescope inside KWin, as in `gaming` mode)
@@ -18,13 +18,20 @@ as the builder: its dnf versionlock pins Mesa and pipewire for the runtime and
 makes their `-devel` counterparts uninstallable. The final image only receives
 the rebuilt RPM; the builder stage is discarded.
 
+Steam Headless' launcher also passes `--wayland-display wayland-gamescope-0`
+and waits for that socket before starting Steam. The Fedora package does not
+carry that option, so the rebuild restores it in
+`0002-wayland-display.patch`. Without it gamescope exits with
+`unrecognized option '--wayland-display'` and gaming mode never starts.
+
 | Path | Purpose |
 |---|---|
 | `0001-wlserver-nested-pointer-motion.patch` | PR #2583 backported to 3.16.29: add `wlserver_mousemotion_absolute()` and use it in the Wayland and SDL nested backends. |
+| `0002-wayland-display.patch` | Add `--wayland-display NAME`: pin the Wayland socket gamescope exposes to clients instead of auto-selecting `gamescope-N`. |
 | `fedora/gamescope.spec` | Fedora 44 dist-git spec at `gamescope-3.16.29-1.fc44` (commit `a846be4`), unchanged except for the build-time release/changelog edit in `build.sh`. |
 | `fedora/*.patch`, `fedora/stb.pc` | The Fedora patches and `stb.pc` source referenced by that spec. |
 | `fedora/sources` | SHA-512 checksums for the three upstream tarballs. |
-| `build.sh` | Downloads and verifies the tarballs, adds the backport to the spec, bumps the release to `2.sh3.fc44`, and runs `rpmbuild`. |
+| `build.sh` | Downloads and verifies the tarballs, adds both patches to the spec, bumps the release to `2.sh3.fc44`, and runs `rpmbuild`. |
 
 Real touch input is unchanged: it still goes through `wlserver_touchmotion()`.
 Only absolute pointer motion from a nested backend bypasses the touch click
@@ -38,8 +45,11 @@ After `make build && make up`:
 docker exec steam-headless rpm -q gamescope
 # gamescope-3.16.29-2.sh3.fc44.x86_64
 
-docker exec steam-headless rpm -q --changelog gamescope | sed -n '1,8p'
-# shows the PR #2583 backport entry
+docker exec steam-headless rpm -q --changelog gamescope | sed -n '1,12p'
+# shows the PR #2583 backport and --wayland-display entries
+
+docker exec steam-headless /usr/bin/gamescope --help 2>&1 | grep -- --wayland-display
+#   --wayland-display              name of the compositor socket for clients
 
 make verify   # fails if the release is not 2.sh3.fc44
 ```

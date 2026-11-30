@@ -27,6 +27,11 @@ case "$gs" in
 3.16.29-2.sh3.fc44) ok gamescope "$gs (nested-pointer backport)" ;;
 *) bad gamescope "${gs:-missing} (want 3.16.29-2.sh3.fc44)" ;;
 esac
+if docker exec "$CONTAINER" /usr/bin/gamescope --help 2>&1 | grep -q -- '--wayland-display'; then
+	ok gamescope-option '--wayland-display'
+else
+	bad gamescope-option '--wayland-display missing'
+fi
 
 printf '\n== systemd units ==\n'
 for unit in $BASE_UNITS; do

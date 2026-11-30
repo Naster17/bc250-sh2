@@ -258,11 +258,19 @@ touch-as-mouse worked until Moonlight announced the gamepad.
 
 The backport adds `wlserver_mousemotion_absolute()` and uses it from the Wayland
 and SDL nested backends; real touch input still goes through the touch path.
-Verify:
+
+The Steam Headless launcher also passes `--wayland-display wayland-gamescope-0`
+and waits for that socket. The Fedora spec does not carry that option, so the
+rebuild restores it in `0002-wayland-display.patch`; without it gamescope exits
+with `unrecognized option '--wayland-display'` and the gaming session never
+starts. Verify both the package and the option:
 
 ```bash
 docker exec steam-headless rpm -q gamescope
 # gamescope-3.16.29-2.sh3.fc44.x86_64
+
+docker exec steam-headless /usr/bin/gamescope --help 2>&1 | grep -- --wayland-display
+#   --wayland-display              name of the compositor socket for clients
 ```
 
 `make verify` fails if the package release is not `2.sh3.fc44`. The source,

@@ -23,8 +23,13 @@ layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
   instead of the touch path. Real touch input is unchanged. Build inputs live in
   `gamescope/`; the RPM is built in a throwaway clean Fedora 44 stage so the
   final image only gains the package.
-- `make verify` checks the installed gamescope release; `docs/operations.md`
-  §7.2 documents the failure mode and verification.
+- The rebuilt package also restores `--wayland-display NAME`, which the Steam
+  Headless launcher passes to pin the compositor socket. The Fedora spec lacks
+  it, so a plain rebuild would exit with
+  `unrecognized option '--wayland-display'` and gaming mode would never start.
+- `make verify` checks the installed gamescope release and the
+  `--wayland-display` option; `docs/operations.md` §7.2 documents the failure
+  mode and verification.
 
 ## [1.7.3] - 2026-11-10
 

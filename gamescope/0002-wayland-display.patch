@@ -1,0 +1,107 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index eef4264..8b2f8d0 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -73,6 +73,7 @@ const struct option *gamescope_options = (struct option[]){
+ 	{ "rt", no_argument, nullptr, 0 },
+ 	{ "prefer-vk-device", required_argument, 0 },
+ 	{ "expose-wayland", no_argument, 0 },
++	{ "wayland-display", required_argument, nullptr, 0 },
+ 	{ "mouse-sensitivity", required_argument, nullptr, 's' },
+ 	{ "mangoapp", no_argument, nullptr, 0 },
+ 	{ "adaptive-sync", no_argument, nullptr, 0 },
+@@ -182,6 +183,7 @@ const char usage[] =
+ 	"                                     sgsr => Snapdragon™ Game Super Resolution 1 with RCAS\n"
+ 	"  --sharpness, --fsr-sharpness   upscaler sharpness from 0 (max) to 20 (min)\n"
+ 	"  --expose-wayland               support wayland clients using xdg-shell\n"
++	"  --wayland-display              name of the compositor socket for clients\n"
+ 	"  -s, --mouse-sensitivity        multiply mouse movement by given decimal number\n"
+ 	"  --backend                      select rendering backend\n"
+ 	"                                     auto => autodetect (default)\n"
+@@ -700,6 +702,7 @@ static void UpdateCompatEnvVars()
+ int g_nPreferredOutputWidth = 0;
+ int g_nPreferredOutputHeight = 0;
+ bool g_bExposeWayland = false;
++const char *g_waylandDisplayName = nullptr;
+ const char *g_sOutputName = nullptr;
+ bool g_bDebugLayers = false;
+ bool g_bForceDisableColorMgmt = false;
+@@ -838,6 +841,8 @@ int main(int argc, char **argv)
+ 					cv_adaptive_sync = true;
+ 				} else if (strcmp(opt_name, "expose-wayland") == 0) {
+ 					g_bExposeWayland = true;
++				} else if (strcmp(opt_name, "wayland-display") == 0) {
++					g_waylandDisplayName = optarg;
+ 				} else if (strcmp(opt_name, "backend") == 0) {
+ 					eCurrentBackend = parse_backend_name( optarg );
+ 				} else if (strcmp(opt_name, "cursor-scale-height") == 0) {
+@@ -1063,6 +1068,9 @@ int main(int argc, char **argv)
+ 	if ( g_nNestedWidth == 0 )
+ 		g_nNestedWidth = g_nNestedHeight * 16 / 9;
+ 
++	if ( g_waylandDisplayName )
++		wlserver_set_wl_display_name( g_waylandDisplayName );
++
+ 	if ( !wlserver_init() )
+ 	{
+ 		fprintf( stderr, "Failed to initialize wlserver\n" );
+diff --git a/src/wlserver.cpp b/src/wlserver.cpp
+index c4fff65..f18ad03 100644
+--- a/src/wlserver.cpp
++++ b/src/wlserver.cpp
+@@ -2164,6 +2164,8 @@ void wlserver_set_keyboard_layout( const char *pszLayout )
+ 	cv_xkb_layout = std::string{ pszLayout };
+ }
+ 
++static bool g_bCustomWlDisplayName = false;
++
+ bool wlserver_init( void ) {
+ 	assert( wlserver.display != nullptr );
+ 
+@@ -2285,11 +2287,18 @@ bool wlserver_init( void ) {
+ 	int result = -1;
+ 	int display_slot = 0;
+ 
+-	while ( result != 0 && display_slot < 128 )
++	if ( g_bCustomWlDisplayName )
+ 	{
+-		sprintf( wlserver.wl_display_name, "gamescope-%d", display_slot );
+ 		result = wl_display_add_socket( wlserver.display, wlserver.wl_display_name );
+-		display_slot++;
++	}
++	else
++	{
++		while ( result != 0 && display_slot < 128 )
++		{
++			sprintf( wlserver.wl_display_name, "gamescope-%d", display_slot );
++			result = wl_display_add_socket( wlserver.display, wlserver.wl_display_name );
++			display_slot++;
++		}
+ 	}
+ 
+ 	if ( result != 0 )
+@@ -3409,6 +3418,12 @@ gamescope_xwayland_server_t *wlserver_get_xwayland_server( size_t index )
+ 	return wlserver.wlr.xwayland_servers[index].get();
+ }
+ 
++void wlserver_set_wl_display_name( const char *name )
++{
++	snprintf( wlserver.wl_display_name, sizeof( wlserver.wl_display_name ), "%s", name );
++	g_bCustomWlDisplayName = true;
++}
++
+ const char *wlserver_get_wl_display_name( void )
+ {
+ 	return wlserver.wl_display_name;
+diff --git a/src/wlserver.hpp b/src/wlserver.hpp
+index d4067c7..af647ed 100644
+--- a/src/wlserver.hpp
++++ b/src/wlserver.hpp
+@@ -299,6 +299,7 @@ struct wlserver_output_info {
+ void wlserver_set_output_info( const wlserver_output_info *info );
+ 
+ gamescope_xwayland_server_t *wlserver_get_xwayland_server( size_t index );
++void wlserver_set_wl_display_name( const char *name );
+ const char *wlserver_get_wl_display_name( void );
+ 
+ void wlserver_x11_surface_info_init( struct wlserver_x11_surface_info *surf, gamescope_xwayland_server_t *server, uint32_t x11_id );
