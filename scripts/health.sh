@@ -21,6 +21,13 @@ status=$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null || echo 
 image=$(docker inspect -f '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || echo missing)
 if [ "$status" = "running" ]; then ok container "running ($image)"; else bad container "$status"; fi
 
+printf '\n== gamescope ==\n'
+gs=$(docker exec "$CONTAINER" rpm -q --qf '%{VERSION}-%{RELEASE}' gamescope 2>/dev/null || true)
+case "$gs" in
+3.16.29-2.sh3.fc44) ok gamescope "$gs (nested-pointer backport)" ;;
+*) bad gamescope "${gs:-missing} (want 3.16.29-2.sh3.fc44)" ;;
+esac
+
 printf '\n== systemd units ==\n'
 for unit in $BASE_UNITS; do
 	state=$(docker exec "$CONTAINER" systemctl is-active "$unit" 2>/dev/null || echo unknown)

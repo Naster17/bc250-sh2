@@ -1,0 +1,95 @@
+From 442654351f5de16a1101366df02cfa06e8b903b3 Mon Sep 17 00:00:00 2001
+From: bc250-sh2 <bc250-sh2@localhost>
+Date: Tue, 1 Dec 2026 00:09:34 +0100
+Subject: [PATCH] wlserver: do not route nested pointer motion through touch
+
+Backport of ValveSoftware/gamescope PR #2583 for 3.16.29.
+
+Nested backends forwarded absolute host mouse motion through
+wlserver_touchmotion(), so STEAM_TOUCH_CLICK_MODE=4 (set by Steam Big
+Picture after controller input) silently dropped pointer motion: the
+cursor stopped moving and stayed hidden, while buttons and the wheel
+kept working at the stale position.
+
+Add wlserver_mousemotion_absolute() and use it from the Wayland and SDL
+nested backends. Real touch input still uses the touch click mode path.
+---
+ src/Backends/SDLBackend.cpp     |  3 +--
+ src/Backends/WaylandBackend.cpp |  2 +-
+ src/wlserver.cpp                | 18 ++++++++++++++++++
+ src/wlserver.hpp                |  1 +
+ 4 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/src/Backends/SDLBackend.cpp b/src/Backends/SDLBackend.cpp
+index 58af150..c8c0c88 100644
+--- a/src/Backends/SDLBackend.cpp
++++ b/src/Backends/SDLBackend.cpp
+@@ -685,10 +685,9 @@ namespace gamescope
+ 					else
+ 					{
+ 						wlserver_lock();
+-						wlserver_touchmotion(
++						wlserver_mousemotion_absolute(
+ 							event.motion.x / float(g_nOutputWidthPts),
+ 							event.motion.y / float(g_nOutputHeightPts),
+-							0,
+ 							fake_timestamp );
+ 						wlserver_unlock();
+ 					}
+diff --git a/src/Backends/WaylandBackend.cpp b/src/Backends/WaylandBackend.cpp
+index d74268b..3c65a93 100644
+--- a/src/Backends/WaylandBackend.cpp
++++ b/src/Backends/WaylandBackend.cpp
+@@ -3127,7 +3127,7 @@ namespace gamescope
+         double flY = ( wl_fixed_to_double( fSurfaceY ) * uScale / 120.0 + oState->nDestY ) / g_nOutputHeight;
+ 
+         wlserver_lock();
+-        wlserver_touchmotion( flX, flY, 0, ++m_uFakeTimestamp );
++        wlserver_mousemotion_absolute( flX, flY, ++m_uFakeTimestamp );
+         wlserver_unlock();
+     }
+     void CWaylandInputThread::Wayland_Pointer_Button( wl_pointer *pPointer, uint32_t uSerial, uint32_t uTime, uint32_t uButton, uint32_t uState )
+diff --git a/src/wlserver.cpp b/src/wlserver.cpp
+index 9655dfd..c4fff65 100644
+--- a/src/wlserver.cpp
++++ b/src/wlserver.cpp
+@@ -3110,6 +3110,24 @@ void wlserver_mousewarp( double x, double y, uint32_t time, bool bSynthetic )
+ 	wlr_seat_pointer_notify_frame( wlserver.wlr.seat );
+ }
+ 
++// Absolute pointer motion from a nested backend, in normalized output coordinates.
++// Unlike wlserver_touchmotion, this is not subject to the touch click mode, which
++// only governs touch input.
++void wlserver_mousemotion_absolute( double x, double y, uint32_t time )
++{
++	assert( wlserver_is_lock_held() );
++
++	if ( wlserver.mouse_focus_surface != NULL )
++	{
++		double tx = ( x * g_nOutputWidth + focusedWindowOffsetX ) * focusedWindowScaleX;
++		double ty = ( y * g_nOutputHeight + focusedWindowOffsetY ) * focusedWindowScaleY;
++
++		wlserver_mousewarp( tx, ty, time, false );
++	}
++
++	bump_input_counter();
++}
++
+ void wlserver_fake_mouse_pos( double x, double y )
+ {
+ 	// Fake a pos for eg. hiding true cursor state from Steam.
+diff --git a/src/wlserver.hpp b/src/wlserver.hpp
+index 79a0723..d4067c7 100644
+--- a/src/wlserver.hpp
++++ b/src/wlserver.hpp
+@@ -272,6 +272,7 @@ void wlserver_notify_dropdown( struct wlr_surface *wlrsurface, int nX, int nY );
+ void wlserver_mousemotion( double x, double y, uint32_t time );
+ void wlserver_mousehide();
+ void wlserver_mousewarp( double x, double y, uint32_t time, bool bSynthetic );
++void wlserver_mousemotion_absolute( double x, double y, uint32_t time );
+ void wlserver_mousebutton( int button, bool press, uint32_t time );
+ void wlserver_mousewheel( double x, double y, uint32_t time );
+ bool wlserver_input_held();
+-- 
+2.56.1
+

@@ -21,9 +21,33 @@
 # Pinned by digest: the tag is mutable, and the deltas below assume this exact
 # filesystem layout (systemd units in /usr/lib/systemd/system, Steam under
 # /home/steamheadless). Bump both tag and digest together.
-FROM josh5/steam-headless:2@sha256:c60f4d7243a4d94515f722441fff90b752413bf6a45bb221c9a4ed55bc4d9108
+ARG BASE_IMAGE=josh5/steam-headless:2@sha256:c60f4d7243a4d94515f722441fff90b752413bf6a45bb221c9a4ed55bc4d9108
+ARG FEDORA_BUILDER_IMAGE=fedora:44@sha256:43b29f65a41eb9c35e1cd5323e3bdf3b655c2357a9f4f1ff2f9c2798e5045d80
+
+# gamescope 3.16.29 with the nested-pointer backport (gamescope PR #2583).
+# Steam Big Picture sets STEAM_TOUCH_CLICK_MODE=4 after controller input; the
+# stock nested backend routes absolute pointer motion through the touch path,
+# which drops it and leaves the cursor frozen and hidden. Build the patched
+# package in a throwaway stage; the final image only gets the RPM. Build
+# against a clean Fedora 44 so the -devel packages are not blocked by the base
+# image's dnf versionlock (which pins Mesa/pipewire for the runtime).
+FROM ${FEDORA_BUILDER_IMAGE} AS gamescope-builder
+COPY gamescope/ /tmp/gamescope/
+RUN set -eux; \
+    dnf -y install dnf-plugins-core rpm-build rpmdevtools; \
+    dnf -y builddep /tmp/gamescope/fedora/gamescope.spec; \
+    OUTDIR=/tmp/gamescope-out bash /tmp/gamescope/build.sh
+
+FROM ${BASE_IMAGE}
 
 USER root
+
+# Replace the stock gamescope-3.16.29-1.sh3.fc44 with the patched rebuild.
+COPY --from=gamescope-builder /tmp/gamescope-out/ /tmp/gamescope-out/
+RUN set -eux; \
+    rpm -Uvh --replacepkgs --force /tmp/gamescope-out/gamescope-3.16.29-2.sh3.fc44.x86_64.rpm; \
+    rm -rf /tmp/gamescope-out; \
+    rpm -q gamescope | grep -qx 'gamescope-3.16.29-2.sh3.fc44.x86_64'
 
 # Pinned Decky Loader release. Bump the version and checksum together.
 ARG DECKY_LOADER_VERSION=v3.3.1
@@ -49,7 +73,7 @@ RUN set -eux; \
 COPY rootfs/ /
 COPY plugins/ /opt/decky-loader/plugins/
 
-ARG IMAGE_VERSION=1.7.3
+ARG IMAGE_VERSION=1.7.4
 ARG GIT_REVISION=unknown
 
 LABEL org.opencontainers.image.title="Steam Headless BC-250" \

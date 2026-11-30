@@ -3,6 +3,29 @@
 All notable changes to this deployment. Versioning: `MAJOR` = breaking host
 layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
 
+## [1.7.4] - 2026-11-30
+
+### Fixed
+
+- **Touch-as-mouse no longer freezes after a gamepad connects in Moonlight.**
+  Nested gamescope fed absolute host pointer motion through
+  `wlserver_touchmotion()`, which applies `STEAM_TOUCH_CLICK_MODE`. Steam Big
+  Picture sets that property to `4` (Passthrough) once a controller is active,
+  and mode 4 forwards only `wl_touch.motion` without a touch-down or mouse warp,
+  so all pointer motion was dropped: the cursor stayed hidden at its old
+  position while buttons and the wheel still worked there. Before a controller
+  connected, the default mode `1` (Left) hid the bug, which is why touch worked
+  until Moonlight announced the gamepad.
+- The image now ships `gamescope-3.16.29-2.sh3.fc44`, rebuilt from the Fedora 44
+  spec with upstream
+  [PR #2583](https://github.com/ValveSoftware/gamescope/pull/2583) backported:
+  the Wayland and SDL nested backends call `wlserver_mousemotion_absolute()`
+  instead of the touch path. Real touch input is unchanged. Build inputs live in
+  `gamescope/`; the RPM is built in a throwaway clean Fedora 44 stage so the
+  final image only gains the package.
+- `make verify` checks the installed gamescope release; `docs/operations.md`
+  §7.2 documents the failure mode and verification.
+
 ## [1.7.3] - 2026-11-10
 
 ### Fixed

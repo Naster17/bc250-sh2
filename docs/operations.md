@@ -83,7 +83,7 @@ Update the base image:
 ```bash
 docker pull josh5/steam-headless:2
 docker compose build --no-cache
-docker tag steam-headless-bc250:2 steam-headless-bc250:1.7.3
+docker tag steam-headless-bc250:2 steam-headless-bc250:1.7.4
 make up
 ```
 
@@ -105,6 +105,8 @@ docker exec steam-headless systemctl is-active \
 # gamescope renames its process to gamescope-wl, so match the argv:
 docker exec steam-headless sh -c 'cat /proc/$(pgrep -f "^/usr/bin/gamescope")/cmdline' \
   | tr '\0' '\n' | grep -c -- '--force-grab-cursor'      # 0 — the cursor fix is in effect
+docker exec steam-headless rpm -q gamescope
+#   gamescope-3.16.29-2.sh3.fc44.x86_64 — nested-pointer backport (§7.2)
 
 docker exec steam-headless ss -lnt | grep -E '47984|47989|47990|48010'
 curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8483/     # 401 = portal up
@@ -238,6 +240,33 @@ If one cursor is still not enough, next knobs are `--hide-cursor-delay 3000`
 (gamescope's own cursor reappears on each event) and hiding the
 `libvirtualhid Touchscreen` / `Pen Tablet` devices so KWin does not switch its
 pointer source between absolute and relative virtual mice.
+
+### 7.2 Nested pointer motion after controller input
+
+The image replaces the stock `gamescope-3.16.29-1.sh3.fc44` with
+`gamescope-3.16.29-2.sh3.fc44`, built from the Fedora 44 spec plus upstream
+[PR #2583](https://github.com/ValveSoftware/gamescope/pull/2583).
+
+Nested gamescope receives the host pointer as absolute Wayland motion. The stock
+backend feeds that through `wlserver_touchmotion()`, which applies
+`STEAM_TOUCH_CLICK_MODE`. Steam Big Picture sets the property to `4`
+(Passthrough) once a controller is active, and mode 4 only forwards
+`wl_touch.motion` — no touch-down, no mouse warp — so pointer motion is dropped.
+The cursor stays hidden at its old position while clicks and the wheel still
+work there. Before a controller connects the default is `1` (Left), which is why
+touch-as-mouse worked until Moonlight announced the gamepad.
+
+The backport adds `wlserver_mousemotion_absolute()` and uses it from the Wayland
+and SDL nested backends; real touch input still goes through the touch path.
+Verify:
+
+```bash
+docker exec steam-headless rpm -q gamescope
+# gamescope-3.16.29-2.sh3.fc44.x86_64
+```
+
+`make verify` fails if the package release is not `2.sh3.fc44`. The source,
+spec and build script are in [`gamescope/`](../gamescope/README.md).
 
 
 ## 8. Encoders

@@ -39,6 +39,7 @@ flowchart LR
 |---|---|
 | `rootfs/usr/local/bin/gamescope-no-force-grab` | Runs the stock gamescope launcher with `--force-grab-cursor` removed. That flag means *"always use relative mouse mode"*, which puts a second blinking cursor in the screen centre and makes every click land there instead of on the visible cursor. |
 | `rootfs/etc/systemd/system/steam-headless-gamescope.service.d/50-no-force-grab-cursor.conf` | Drop-in that only overrides `ExecStart`; all other directives still come from the upstream unit. |
+| `gamescope/` + `Dockerfile` builder stage | **Patched gamescope `3.16.29-2.sh3.fc44`.** Backports upstream [PR #2583](https://github.com/ValveSoftware/gamescope/pull/2583): absolute pointer motion from the nested backend no longer goes through `wlserver_touchmotion()`. Steam Big Picture sets `STEAM_TOUCH_CLICK_MODE=4` (passthrough) after controller input, and the stock code then dropped the motion, freezing and hiding the cursor while buttons still worked. Built from the Fedora 44 spec in a throwaway stage; see [gamescope/README.md](gamescope/README.md). |
 | `rootfs/usr/local/sh-init.d/10-seed-sunshine-config.sh` | On boot, seeds `~/.config/sunshine/{sunshine.conf,apps.json}` from the defaults below, only if absent. |
 | `rootfs/usr/share/steam-headless-custom/sunshine.conf` | `encoder = software`, `capture = kwin`, `upnp = disabled`, plus the managed `global_prep_cmd` that applies each Moonlight client's requested display mode. |
 | `rootfs/usr/share/steam-headless-custom/apps.json` | Two stream-only tiles: `Desktop` and `Steam \| Game Mode` (no `cmd`, so nothing spawns a second Steam). |
@@ -181,7 +182,7 @@ Notes:
   `shortcuts.vdf` rules, or
   [docs/prism-launcher.md](docs/prism-launcher.md) for the Prism 9.x example.
 - **Image tags:** `make build` keeps `steam-headless-bc250:2` for compose and
-  adds `steam-headless-bc250:1.7.3` for rollback. The image carries OCI
+  adds `steam-headless-bc250:1.7.4` for rollback. The image carries OCI
   `version` and `revision` labels.
 - Boot-time config seeding never overwrites an existing
   `~/.config/sunshine/sunshine.conf` or `apps.json`.
