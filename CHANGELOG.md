@@ -3,7 +3,7 @@
 All notable changes to this deployment. Versioning: `MAJOR` = breaking host
 layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
 
-## [1.7.4] - 2026-11-30
+## [1.7.4] - 2026-12-01
 
 ### Fixed
 
