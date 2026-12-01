@@ -119,7 +119,7 @@ docker exec steam-headless /usr/local/bin/steam-headless-healthcheck   # health=
 docker exec steam-headless cat /run/steam-headless/session/state.json  # currentMode: gaming
 docker exec steam-headless ss -lnt | grep -E '47984|47989|47990|48010'
 docker exec steam-headless pgrep -a mangoapp                  # one process; no restart loop
-docker exec steam-headless ldd /usr/sbin/mangoapp | grep glfw # libglfw.so.3 => /usr/lib64/...
+docker exec steam-headless ldd /usr/sbin/mangoapp | grep glfw # libglfw.so.3 => /lib64/...
 docker exec steam-headless env \
   VK_DRIVER_FILES=/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json \
   vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverInfo'

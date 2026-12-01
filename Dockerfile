@@ -145,7 +145,7 @@ COPY --from=glfw-builder /opt/glfw-x11/lib/libglfw.so.3* /usr/lib64/
 RUN set -eux; \
     ln -sf libglfw.so.3.4 /usr/lib64/libglfw.so.3; \
     ldconfig; \
-    ldd /usr/sbin/mangoapp | grep 'libglfw.so.3 => /usr/lib64/libglfw.so.3'; \
+    ldd /usr/sbin/mangoapp | grep -Eq 'libglfw.so.3 => /(usr/)?lib64/libglfw.so.3'; \
     ! ldd /usr/sbin/mangoapp | grep 'not found'
 
 # Fail the image build if the patched RADV is missing or has an unresolved

@@ -340,7 +340,7 @@ Verify:
 ```bash
 docker exec steam-headless pgrep -a mangoapp
 docker exec steam-headless ldd /usr/sbin/mangoapp | grep glfw
-# libglfw.so.3 => /usr/lib64/libglfw.so.3
+# libglfw.so.3 => /lib64/libglfw.so.3
 docker exec steam-headless journalctl -u steam-headless-gamescope -n 20 --no-pager \
   | grep 'Glfw Error'   # no output
 ```
