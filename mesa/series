@@ -1,0 +1,3 @@
+0001-gfx1013-compute-queue-fix.patch
+# 0002-gfx1013-mesh-task-shaders.patch    # disabled: can hang the GPU
+# 0003-gfx1013-taskmesh-queries.patch     # disabled: requires 0002

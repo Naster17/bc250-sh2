@@ -40,6 +40,7 @@ flowchart LR
 | `rootfs/usr/local/bin/gamescope-no-force-grab` | Runs the stock gamescope launcher with `--force-grab-cursor` removed. That flag means *"always use relative mouse mode"*, which puts a second blinking cursor in the screen centre and makes every click land there instead of on the visible cursor. |
 | `rootfs/etc/systemd/system/steam-headless-gamescope.service.d/50-no-force-grab-cursor.conf` | Drop-in that only overrides `ExecStart`; all other directives still come from the upstream unit. |
 | `gamescope/` + `Dockerfile` builder stage | **Patched gamescope `3.16.29-2.sh3.fc44`.** Backports upstream [PR #2583](https://github.com/ValveSoftware/gamescope/pull/2583): absolute pointer motion from the nested backend no longer goes through `wlserver_touchmotion()`. Steam Big Picture sets `STEAM_TOUCH_CLICK_MODE=4` (passthrough) after controller input, and the stock code then dropped the motion, freezing and hiding the cursor while buttons still worked. Also restores `--wayland-display`, which the Steam Headless launcher passes but the Fedora package lacks, and limits the DRM primary-node check to session backends so the BC-250's render-only device works in nested Wayland. Built from the Fedora 44 spec in a throwaway stage; see [gamescope/README.md](gamescope/README.md). |
+| `mesa/` + `Dockerfile` builder stage | **Patched RADV for the BC-250.** Builds Mesa 26.2.0-rc3 with the GFX1013 identity/compute-queue patch; the gamescope and Steam units select it with `VK_DRIVER_FILES`. Fedora's Mesa 26.2.3 remains installed for everything else. See [mesa/README.md](mesa/README.md). |
 | `rootfs/usr/local/sh-init.d/10-seed-sunshine-config.sh` | On boot, seeds `~/.config/sunshine/{sunshine.conf,apps.json}` from the defaults below, only if absent. |
 | `rootfs/usr/share/steam-headless-custom/sunshine.conf` | `encoder = software`, `capture = kwin`, `upnp = disabled`, plus the managed `global_prep_cmd` that applies each Moonlight client's requested display mode. |
 | `rootfs/usr/share/steam-headless-custom/apps.json` | Two stream-only tiles: `Desktop` and `Steam \| Game Mode` (no `cmd`, so nothing spawns a second Steam). |
@@ -106,7 +107,7 @@ and have push access.
 ## Verify
 
 ```bash
-make verify     # container, units, session mode, cursor flag, display daemon, portal, GameStream
+make verify     # container, units, session mode, cursor flag, patched RADV, display daemon, portal, GameStream
 make health     # raw steam-headless-healthcheck output
 ```
 
@@ -116,6 +117,11 @@ Raw checks, if you prefer:
 docker exec steam-headless /usr/local/bin/steam-headless-healthcheck   # health=healthy checks=33
 docker exec steam-headless cat /run/steam-headless/session/state.json  # currentMode: gaming
 docker exec steam-headless ss -lnt | grep -E '47984|47989|47990|48010'
+docker exec steam-headless env \
+  VK_DRIVER_FILES=/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json \
+  vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverInfo'
+# deviceName = AMD BC-250 (RADV GFX1013)
+# driverInfo = Mesa 26.2.0-rc3
 ```
 
 ## Session modes
@@ -329,6 +335,7 @@ Makefile                  # up/build/logs/mode-*/reset-sunshine/backup/verify
 .env.example              # copy to .env
 .dockerignore             # keep VCS, docs and local data out of the build context
 LICENSE                   # MIT for this layer; upstream projects keep theirs
+mesa/                     # Mesa 26.2.0-rc3 + GFX1013 RADV patch (builder input)
 scripts/health.sh         # read-only readiness check (make verify)
 scripts/prepare-host.sh   # host directories and metric seeds (make dirs)
 docs/README.md            # documentation index
@@ -347,6 +354,8 @@ CHANGELOG.md
 rootfs/
   etc/systemd/system/
     steam-headless-gamescope.service.d/50-no-force-grab-cursor.conf
+    steam-headless-gamescope.service.d/60-bc250-gfx1013-mesa.conf
+    steam-headless-steam.service.d/60-bc250-gfx1013-mesa.conf
     steam-gpu-load.service
     steam-cpu-freq.service
     steam-display-syncd.service
@@ -376,9 +385,11 @@ SteamID are in [docs/site.md](docs/site.md).
 
 ## License / credits
 
-Built on [`josh5/steam-headless`](https://github.com/Steam-Headless/docker-steam-headless)
-and [gamescope](https://github.com/ValveSoftware/gamescope). This repository only
-carries the deltas listed above. Decky Loader is bundled from
+Built on [`josh5/steam-headless`](https://github.com/Steam-Headless/docker-steam-headless),
+[gamescope](https://github.com/ValveSoftware/gamescope) and Mesa. The GFX1013
+RADV patch is from
+[`DryhoppedIPA/bc250-gfx1013-fix`](https://github.com/DryhoppedIPA/bc250-gfx1013-fix)
+(MIT); Mesa is MIT. This repository only carries the deltas listed above. Decky Loader is bundled from
 [`SteamDeckHomebrew/decky-loader`](https://github.com/SteamDeckHomebrew/decky-loader)
 under GPL-2.0; its license is installed at `/opt/decky-loader/LICENSE`. The layer in this repository is MIT-licensed;
 see [`LICENSE`](LICENSE). The upstream projects keep their own licenses.

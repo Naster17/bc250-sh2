@@ -3,6 +3,21 @@
 All notable changes to this deployment. Versioning: `MAJOR` = breaking host
 layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
 
+## [1.7.5] - 2026-12-01
+
+### Fixed
+
+- **BC-250 GFX1013 RADV hang (`ring gfx_0.0.0 timeout`, `vkd3d_queue`).**
+  Fedora 44's Mesa 26.2.3 misclassifies GFX1013 as RDNA2 and hides the ACE
+  compute queue. The image now builds Mesa 26.2.0-rc3 with
+  `0001-gfx1013-compute-queue-fix.patch` from
+  [DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix)
+  and selects it for gamescope and Steam with `VK_DRIVER_FILES`. The r2 kernel
+  already carries the matching V33 lifecycle patches. Fedora's system Mesa
+  remains installed for everything else.
+- `make verify` checks the patched RADV; `docs/operations.md` §7.3 and
+  `docs/troubleshooting.md` document the failure modes.
+
 ## [1.7.4] - 2026-12-01
 
 ### Fixed

@@ -38,6 +38,43 @@ RUN set -eux; \
     dnf -y builddep /tmp/gamescope/fedora/gamescope.spec; \
     OUTDIR=/tmp/gamescope-out bash /tmp/gamescope/build.sh
 
+# Mesa 26.2.0-rc3 with the BC-250 GFX1013 identity/compute-queue patch. The
+# Fedora 44 base's Mesa 26.2.3 still hides the ACE queue and misclassifies the
+# chip; the r2 kernel already carries the matching V33 lifecycle patches.
+# Build only RADV and select it for gamescope/Steam via VK_DRIVER_FILES.
+FROM ${FEDORA_BUILDER_IMAGE} AS mesa-builder
+ARG MESA_VERSION=26.2.0-rc3
+ARG MESA_SHA256=f733c005660d342a51c6727d1ad481f43d05b4c601ac72247fa641e1d73a8ad1
+COPY mesa/ /tmp/mesa/
+RUN set -eux; \
+    dnf -y install --setopt=install_weak_deps=False \
+        curl xz tar patch gcc gcc-c++ make pkgconf-pkg-config \
+        meson ninja-build bison flex python3-mako python3-pyyaml glslang \
+        libdrm-devel libxcb-devel libX11-devel libxshmfence-devel \
+        libXrandr-devel wayland-devel wayland-protocols-devel \
+        expat-devel zlib-devel libzstd-devel elfutils-libelf-devel openssl \
+        spirv-tools-devel; \
+    dnf clean all
+RUN set -eux; \
+    curl -fL --retry 3 --connect-timeout 20 \
+        -o /tmp/mesa.tar.xz "https://archive.mesa3d.org/mesa-${MESA_VERSION}.tar.xz"; \
+    echo "${MESA_SHA256}  /tmp/mesa.tar.xz" | sha256sum -c -; \
+    mkdir -p /tmp/mesa-src; \
+    tar -C /tmp/mesa-src -xf /tmp/mesa.tar.xz; \
+    cd "/tmp/mesa-src/mesa-${MESA_VERSION}"; \
+    while IFS= read -r patch_name; do \
+        case "${patch_name}" in ''|'#'*) continue ;; esac; \
+        patch -p1 -s < "/tmp/mesa/${patch_name}"; \
+    done < /tmp/mesa/series; \
+    meson setup /tmp/mesa-build "/tmp/mesa-src/mesa-${MESA_VERSION}" \
+        -Dvulkan-drivers=amd -Dgallium-drivers= -Dplatforms=x11,wayland \
+        -Dglx=disabled -Dllvm=disabled -Dvideo-codecs= \
+        -Dprefix=/opt/bc250-gfx1013 -Dlibdir=lib64 -Dbuildtype=release; \
+    ninja -C /tmp/mesa-build; \
+    DESTDIR=/tmp/mesa-root ninja -C /tmp/mesa-build install; \
+    test -f /tmp/mesa-root/opt/bc250-gfx1013/lib64/libvulkan_radeon.so; \
+    test -f /tmp/mesa-root/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json
+
 FROM ${BASE_IMAGE}
 
 USER root
@@ -72,8 +109,16 @@ RUN set -eux; \
 # content-only changes do not invalidate the 33 MB PluginLoader layer.
 COPY rootfs/ /
 COPY plugins/ /opt/decky-loader/plugins/
+COPY --from=mesa-builder /tmp/mesa-root/opt/bc250-gfx1013 /opt/bc250-gfx1013
 
-ARG IMAGE_VERSION=1.7.4
+# Fail the image build if the patched RADV is missing or has an unresolved
+# dependency in the Fedora 44 runtime.
+RUN set -eux; \
+    test -r /opt/bc250-gfx1013/lib64/libvulkan_radeon.so; \
+    test -r /opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json; \
+    ! ldd /opt/bc250-gfx1013/lib64/libvulkan_radeon.so | grep 'not found'
+
+ARG IMAGE_VERSION=1.7.5
 ARG GIT_REVISION=unknown
 
 LABEL org.opencontainers.image.title="Steam Headless BC-250" \
@@ -102,6 +147,8 @@ RUN set -eux; \
                /opt/decky-loader/plugins/fantastic-bc250/LICENSE; \
     python3 -m json.tool /opt/decky-loader/plugins/fantastic-bc250/plugin.json >/dev/null; \
     chmod 0644 /etc/systemd/system/steam-headless-gamescope.service.d/50-no-force-grab-cursor.conf \
+               /etc/systemd/system/steam-headless-gamescope.service.d/60-bc250-gfx1013-mesa.conf \
+               /etc/systemd/system/steam-headless-steam.service.d/60-bc250-gfx1013-mesa.conf \
                /etc/systemd/system/steam-display-syncd.service \
                /etc/systemd/system/decky-loader-seed.service \
                /etc/systemd/system/plugin_loader.service \

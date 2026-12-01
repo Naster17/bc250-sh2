@@ -33,6 +33,21 @@ else
 	bad gamescope-option '--wayland-display missing'
 fi
 
+printf '\n== RADV ==\n'
+radv_icd=/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json
+if docker exec "$CONTAINER" test -r "$radv_icd" 2>/dev/null; then
+	ok "patched RADV ICD" present
+else
+	bad "patched RADV ICD" missing
+fi
+radv=$(docker exec "$CONTAINER" env VK_DRIVER_FILES="$radv_icd" \
+	timeout 20 vulkaninfo --summary 2>/dev/null |
+	grep -m1 'driverInfo' | sed 's/^[[:space:]]*//')
+case "$radv" in
+*"Mesa 26.2.0-rc3"*) ok "patched RADV" "$radv" ;;
+*) bad "patched RADV" "${radv:-not selected}" ;;
+esac
+
 printf '\n== systemd units ==\n'
 for unit in $BASE_UNITS; do
 	state=$(docker exec "$CONTAINER" systemctl is-active "$unit" 2>/dev/null || echo unknown)

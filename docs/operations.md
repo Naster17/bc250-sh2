@@ -83,7 +83,7 @@ Update the base image:
 ```bash
 docker pull josh5/steam-headless:2
 docker compose build --no-cache
-docker tag steam-headless-bc250:2 steam-headless-bc250:1.7.4
+docker tag steam-headless-bc250:2 steam-headless-bc250:1.7.5
 make up
 ```
 
@@ -284,6 +284,44 @@ docker exec steam-headless journalctl -u steam-headless-gamescope -n 30 --no-pag
 
 `make verify` fails if the package release is not `2.sh3.fc44`. The source,
 spec and build script are in [`gamescope/`](../gamescope/README.md).
+
+### 7.3 BC-250 GFX1013 RADV (Mesa 26.2.0-rc3)
+
+The Fedora 44 base image ships Mesa `26.2.3-1.fc44`. Stock RADV still hides the
+GFX1013 ACE compute queue and reports the chip as RDNA2. The image builds Mesa
+`26.2.0-rc3` with `0001-gfx1013-compute-queue-fix.patch` from
+[DryhoppedIPA/bc250-gfx1013-fix](https://github.com/DryhoppedIPA/bc250-gfx1013-fix)
+and selects it for gamescope and Steam via `VK_DRIVER_FILES`. The host kernel
+`r2` already carries the matching V33 lifecycle patches
+(`bc250_flush_pasid_kiq=0`, `bc250_flush_by_runlist=3`).
+
+The patch is the Mesa half only. Do not use it on a stock GFX1013 kernel: the
+kernel must carry the V33 compute-queue lifecycle repair. Fedora's system Mesa
+`26.2.3` remains installed for everything else.
+
+Verify:
+
+```bash
+docker exec steam-headless env \
+  VK_DRIVER_FILES=/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json \
+  vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverInfo'
+# deviceName = AMD BC-250 (RADV GFX1013)
+# driverInfo = Mesa 26.2.0-rc3
+
+docker exec steam-headless systemctl show steam-headless-steam -p Environment
+# Environment=... VK_DRIVER_FILES=/opt/bc250-gfx1013/...
+```
+
+`make verify` checks the patched RADV. The source and provenance are in
+[`mesa/`](../mesa/README.md).
+
+If a game still hangs with `ring gfx_0.0.0 timeout` / `vkd3d_queue`, the patched
+driver may not be selected (check the service environment), or the host is still
+running the aggressive `bc250-smu-oc` memory OC / 40 CU profile. The
+`vkd3d_queue` thread is VKD3D-Proton's submission thread, not the ACE queue; a
+`gfx_0.0.0` timeout is the graphics ring. Use `reboot-emergency` (SysRq
+`s,u,b`) instead of `sudo reboot` if the GPU is wedged. See
+[troubleshooting.md](troubleshooting.md).
 
 
 ## 8. Encoders
