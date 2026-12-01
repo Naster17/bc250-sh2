@@ -15,8 +15,14 @@ layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
   and selects it for gamescope and Steam with `VK_DRIVER_FILES`. The r2 kernel
   already carries the matching V33 lifecycle patches. Fedora's system Mesa
   remains installed for everything else.
-- `make verify` checks the patched RADV; `docs/operations.md` §7.3 and
-  `docs/troubleshooting.md` document the failure modes.
+- **Steam performance overlay (`mangoapp`) fixed.** Fedora 44's GLFW is built
+  Wayland-only; MangoHud's `mangoapp` forces X11 and crash-looped with
+  `Glfw Error 65550: X11: Platform not initialized`, so `gamescopereaper`
+  restarted it forever and no overlay was drawn. The image now builds GLFW 3.4
+  with the X11 backend and replaces `/usr/lib64/libglfw.so.3.4`. This is
+  independent of the RADV fix.
+- `make verify` checks the patched RADV and the overlay; `docs/operations.md`
+  §7.3-7.4 and `docs/troubleshooting.md` document the failure modes.
 
 ## [1.7.4] - 2026-12-01
 

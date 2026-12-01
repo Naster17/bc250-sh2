@@ -323,6 +323,30 @@ running the aggressive `bc250-smu-oc` memory OC / 40 CU profile. The
 `s,u,b`) instead of `sudo reboot` if the GPU is wedged. See
 [troubleshooting.md](troubleshooting.md).
 
+### 7.4 Steam performance overlay (`mangoapp` / GLFW)
+
+gamescope runs with `--mangoapp`; `mangoapp` is MangoHud's standalone overlay,
+not Steam's in-game overlay. Fedora 44 builds GLFW without the X11 backend, and
+`mangoapp` forces X11, so it exits with
+`Glfw Error 65550: X11: Platform not initialized`. `gamescopereaper` then
+restarts it in a loop and the performance overlay never appears.
+
+The image builds GLFW 3.4 with
+`-DBUILD_SHARED_LIBS=ON -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=OFF` and
+installs `/usr/lib64/libglfw.so.3.4`. The fix is independent of the RADV one.
+
+Verify:
+
+```bash
+docker exec steam-headless pgrep -a mangoapp
+docker exec steam-headless ldd /usr/sbin/mangoapp | grep glfw
+# libglfw.so.3 => /usr/lib64/libglfw.so.3
+docker exec steam-headless journalctl -u steam-headless-gamescope -n 20 --no-pager \
+  | grep 'Glfw Error'   # no output
+```
+
+`make verify` checks the `mangoapp` process and the selected library. Source
+and provenance are in [`glfw/`](../glfw/README.md).
 
 ## 8. Encoders
 

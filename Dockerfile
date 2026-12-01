@@ -75,6 +75,34 @@ RUN set -eux; \
     test -f /tmp/mesa-root/opt/bc250-gfx1013/lib64/libvulkan_radeon.so; \
     test -f /tmp/mesa-root/opt/bc250-gfx1013/share/vulkan/icd.d/radeon_icd.x86_64.json
 
+# Fedora 44 ships GLFW built Wayland-only. MangoHud's mangoapp (the Steam
+# performance overlay used by gamescope --mangoapp) forces X11 and dies with
+# "Glfw Error 65550: X11: Platform not initialized"; its gamescopereaper then
+# restarts it forever and no overlay is drawn. Build GLFW 3.4 with the X11
+# backend and replace the Fedora package's shared library in the final image.
+FROM ${FEDORA_BUILDER_IMAGE} AS glfw-builder
+ARG GLFW_VERSION=3.4
+ARG GLFW_SHA256=c038d34200234d071fae9345bc455e4a8f2f544ab60150765d7704e08f3dac01
+RUN set -eux; \
+    dnf -y install --setopt=install_weak_deps=False \
+        curl tar xz gcc gcc-c++ make cmake pkgconf-pkg-config \
+        libX11-devel libXrandr-devel libXinerama-devel libXcursor-devel \
+        libXi-devel libXext-devel; \
+    dnf clean all
+RUN set -eux; \
+    curl -fL --retry 3 --connect-timeout 20 \
+        -o /tmp/glfw.tar.gz "https://github.com/glfw/glfw/archive/refs/tags/${GLFW_VERSION}.tar.gz"; \
+    echo "${GLFW_SHA256}  /tmp/glfw.tar.gz" | sha256sum -c -; \
+    mkdir -p /tmp/glfw-src; \
+    tar -C /tmp/glfw-src -xf /tmp/glfw.tar.gz; \
+    cmake -S "/tmp/glfw-src/glfw-${GLFW_VERSION}" -B /tmp/glfw-build \
+        -DBUILD_SHARED_LIBS=ON -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=OFF \
+        -DGLFW_BUILD_DOCS=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_EXAMPLES=OFF \
+        -DCMAKE_INSTALL_PREFIX=/opt/glfw-x11 -DCMAKE_INSTALL_LIBDIR=lib; \
+    cmake --build /tmp/glfw-build -j"$(nproc)"; \
+    cmake --install /tmp/glfw-build; \
+    test -f /opt/glfw-x11/lib/libglfw.so.3.4
+
 FROM ${BASE_IMAGE}
 
 USER root
@@ -110,6 +138,15 @@ RUN set -eux; \
 COPY rootfs/ /
 COPY plugins/ /opt/decky-loader/plugins/
 COPY --from=mesa-builder /tmp/mesa-root/opt/bc250-gfx1013 /opt/bc250-gfx1013
+COPY --from=glfw-builder /opt/glfw-x11/lib/libglfw.so.3* /usr/lib64/
+
+# The base image's GLFW is Wayland-only; replace it with the X11-aware build
+# and verify that mangoapp resolves the new library.
+RUN set -eux; \
+    ln -sf libglfw.so.3.4 /usr/lib64/libglfw.so.3; \
+    ldconfig; \
+    ldd /usr/sbin/mangoapp | grep 'libglfw.so.3 => /usr/lib64/libglfw.so.3'; \
+    ! ldd /usr/sbin/mangoapp | grep 'not found'
 
 # Fail the image build if the patched RADV is missing or has an unresolved
 # dependency in the Fedora 44 runtime.

@@ -75,6 +75,15 @@ if [ "$mode" = "active" ]; then
 	*--steam*) ok "cursor fix" "--force-grab-cursor absent" ;;
 	*) bad "cursor fix" "gamescope argv unreadable" ;;
 	esac
+
+	printf '\n== overlay ==\n'
+	mango=$(docker exec "$CONTAINER" pgrep -x mangoapp 2>/dev/null | head -n1)
+	if [ -n "${mango:-}" ]; then ok "mangoapp" "running (pid $mango)"; else bad "mangoapp" "not running"; fi
+	if docker exec "$CONTAINER" sh -c 'ldd /usr/sbin/mangoapp 2>/dev/null | grep -q "libglfw.so.3 => /usr/lib64/libglfw.so.3"' 2>/dev/null; then
+		ok "mangoapp GLFW" "X11 library selected"
+	else
+		bad "mangoapp GLFW" "X11 library not selected"
+	fi
 fi
 
 printf '\n== dynamic display ==\n'
