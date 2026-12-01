@@ -263,7 +263,13 @@ The Steam Headless launcher also passes `--wayland-display wayland-gamescope-0`
 and waits for that socket. The Fedora spec does not carry that option, so the
 rebuild restores it in `0002-wayland-display.patch`; without it gamescope exits
 with `unrecognized option '--wayland-display'` and the gaming session never
-starts. Verify both the package and the option:
+starts.
+
+The Fedora build also rejected the BC-250's Vulkan device with
+`physical device has no primary node`. The nested Wayland backend composites
+into KWin and only needs the render node; a primary node is only required for
+session-based DRM scanout. `0003-nested-no-primary-node.patch` limits the check
+to session-based backends. Verify both the package and the backend:
 
 ```bash
 docker exec steam-headless rpm -q gamescope
@@ -271,6 +277,9 @@ docker exec steam-headless rpm -q gamescope
 
 docker exec steam-headless /usr/bin/gamescope --help 2>&1 | grep -- --wayland-display
 #   --wayland-display              name of the compositor socket for clients
+
+docker exec steam-headless journalctl -u steam-headless-gamescope -n 30 --no-pager \
+  | grep 'Post-Initted Wayland backend'
 ```
 
 `make verify` fails if the package release is not `2.sh3.fc44`. The source,

@@ -13,6 +13,7 @@
 | second cursor blinking in the centre, clicks do nothing | `--force-grab-cursor` → baked drop-in removes it (§7.1) |
 | touch-as-mouse cursor freezes or disappears after a gamepad connects in Moonlight | stock nested gamescope dropped absolute motion while `STEAM_TOUCH_CLICK_MODE=4`; image ships `gamescope-3.16.29-2.sh3.fc44` with PR #2583 → `docker exec steam-headless rpm -q gamescope` (§7.2) |
 | `gamescope` exits with `unrecognized option '--wayland-display'` | rebuilt RPM lacks the Steam Headless option → use the image from `gamescope/` (includes `0002-wayland-display.patch`); check `docker exec steam-headless /usr/bin/gamescope --help 2>&1 \| grep -- --wayland-display` (§7.2) |
+| `gamescope` exits with `physical device has no primary node` | Fedora build rejected the BC-250's render-only device in nested Wayland → image includes `0003-nested-no-primary-node.patch`; `journalctl -u steam-headless-gamescope` should show `Post-Initted Wayland backend` (§7.2) |
 | stream dies 10–15 s after the app launches | client abort after failed handshake (`Executing Undo Cmd`, no `CLIENT CONNECTED`) |
 | container silently back in KDE after boot | `steam-headless-gaming-fallback` fired (4 failures / 60 s) → `journalctl -u steam-headless-gamescope -u steam-headless-steam` |
 | `gamescope` exits `status=126/n/a`, `Permission denied` | launcher script on a `noexec` tmpfs (`/run`, `/tmp`) → keep it under `$HOME` (§7.1) |

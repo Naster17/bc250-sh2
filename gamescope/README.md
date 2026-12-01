@@ -24,14 +24,21 @@ carry that option, so the rebuild restores it in
 `0002-wayland-display.patch`. Without it gamescope exits with
 `unrecognized option '--wayland-display'` and gaming mode never starts.
 
+The Fedora build also rejects the BC-250's Vulkan device with
+`physical device has no primary node`. The nested Wayland backend composites
+into KWin and only needs the render node; a primary node is only required for
+session-based DRM scanout. `0003-nested-no-primary-node.patch` limits the check
+to session-based backends, matching the stock package.
+
 | Path | Purpose |
 |---|---|
 | `0001-wlserver-nested-pointer-motion.patch` | PR #2583 backported to 3.16.29: add `wlserver_mousemotion_absolute()` and use it in the Wayland and SDL nested backends. |
 | `0002-wayland-display.patch` | Add `--wayland-display NAME`: pin the Wayland socket gamescope exposes to clients instead of auto-selecting `gamescope-N`. |
+| `0003-nested-no-primary-node.patch` | Require a DRM primary node only for session-based (DRM) backends; nested Wayland/SDL/headless only need the render node. |
 | `fedora/gamescope.spec` | Fedora 44 dist-git spec at `gamescope-3.16.29-1.fc44` (commit `a846be4`), unchanged except for the build-time release/changelog edit in `build.sh`. |
 | `fedora/*.patch`, `fedora/stb.pc` | The Fedora patches and `stb.pc` source referenced by that spec. |
 | `fedora/sources` | SHA-512 checksums for the three upstream tarballs. |
-| `build.sh` | Downloads and verifies the tarballs, adds both patches to the spec, bumps the release to `2.sh3.fc44`, and runs `rpmbuild`. |
+| `build.sh` | Downloads and verifies the tarballs, adds all three patches to the spec, bumps the release to `2.sh3.fc44`, and runs `rpmbuild`. |
 
 Real touch input is unchanged: it still goes through `wlserver_touchmotion()`.
 Only absolute pointer motion from a nested backend bypasses the touch click
@@ -50,6 +57,10 @@ docker exec steam-headless rpm -q --changelog gamescope | sed -n '1,12p'
 
 docker exec steam-headless /usr/bin/gamescope --help 2>&1 | grep -- --wayland-display
 #   --wayland-display              name of the compositor socket for clients
+
+docker exec steam-headless journalctl -u steam-headless-gamescope -n 30 --no-pager \
+  | grep 'Post-Initted Wayland backend'
+# proves the nested Wayland backend got past the DRM primary-node check
 
 make verify   # fails if the release is not 2.sh3.fc44
 ```

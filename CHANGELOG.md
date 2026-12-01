@@ -27,9 +27,14 @@ layout or network change, `MINOR` = image/feature change, `PATCH` = config fix.
   Headless launcher passes to pin the compositor socket. The Fedora spec lacks
   it, so a plain rebuild would exit with
   `unrecognized option '--wayland-display'` and gaming mode would never start.
+- The rebuilt package no longer requires a DRM primary node for nested
+  backends. The BC-250 exposes a render node but no primary node in the
+  container; the nested Wayland backend composites into KWin and must accept
+  it. `0003-nested-no-primary-node.patch` keeps the check for session-based
+  DRM only.
 - `make verify` checks the installed gamescope release and the
   `--wayland-display` option; `docs/operations.md` §7.2 documents the failure
-  mode and verification.
+  modes and verification.
 
 ## [1.7.3] - 2026-11-10
 
