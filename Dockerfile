@@ -49,7 +49,7 @@ COPY mesa/ /tmp/mesa/
 RUN set -eux; \
     dnf -y install --setopt=install_weak_deps=False \
         curl xz tar patch gcc gcc-c++ make pkgconf-pkg-config \
-        meson ninja-build bison flex python3-mako python3-pyyaml glslang \
+        meson ninja-build bison flex python3-mako python3-pyyaml python3-packaging glslang \
         libdrm-devel libxcb-devel libX11-devel libxshmfence-devel \
         libXrandr-devel wayland-devel wayland-protocols-devel \
         expat-devel zlib-devel libzstd-devel elfutils-libelf-devel openssl \
